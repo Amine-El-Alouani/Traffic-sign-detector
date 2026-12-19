@@ -1,0 +1,199 @@
+
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+
+    <title>Traffic Sign Recognition</title>
+
+    <link rel="stylesheet"
+    href="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.6.2/cropper.min.css">
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.6.2/cropper.min.js"></script>
+
+    <style>
+        * { box-sizing: border-box; }
+
+        body {
+            font-family: Arial, sans-serif;
+            background: #f3f4f6;
+            padding: 40px 15px;
+            text-align: center;
+        }
+
+        .container {
+            max-width: 750px;
+            margin: auto;
+            background: white;
+            padding: 30px;
+            border-radius: 14px;
+            box-shadow: 0 4px 20px rgba(0,0,0,.08);
+        }
+
+        h1 { color: #1f2937; }
+
+        p { color: #6b7280; }
+
+        .preview {
+            max-width: 600px;
+            margin: 25px auto;
+        }
+
+        #preview {
+            display: block;
+            max-width: 100%;
+        }
+
+        button {
+            padding: 13px 25px;
+            background: #2563eb;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 16px;
+        }
+
+        button:hover { background: #1d4ed8; }
+
+        .result {
+            margin-top: 25px;
+            padding: 20px;
+            border-radius: 10px;
+            background: #eff6ff;
+            color: #1d4ed8;
+        }
+
+        .error {
+            margin-top: 20px;
+            color: #dc2626;
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="container">
+
+    <h1>Traffic Sign Recognition</h1>
+
+    <p>
+        Upload a traffic sign image, crop the sign,
+        and recognize it using Machine Learning.
+    </p>
+
+    <form id="form" method="POST" enctype="multipart/form-data">
+
+        <input
+            id="file"
+            type="file"
+            name="image"
+            accept="image/*"
+            required
+        >
+
+        <div class="preview">
+            <img id="preview">
+        </div>
+
+        <button type="submit">
+            Recognize Traffic Sign
+        </button>
+
+    </form>
+
+    {% if prediction %}
+
+    <div class="result">
+        <h2>Recognition Result</h2>
+        <h3>{{ prediction }}</h3>
+    </div>
+
+    {% endif %}
+
+    {% if error %}
+
+    <div class="error">
+        <strong>Error:</strong> {{ error }}
+    </div>
+
+    {% endif %}
+
+</div>
+
+<script>
+
+const form = document.getElementById("form");
+const input = document.getElementById("file");
+const preview = document.getElementById("preview");
+
+let cropper = null;
+
+input.addEventListener("change", () => {
+
+    const file = input.files[0];
+
+    if (!file) return;
+
+    if (cropper) {
+        cropper.destroy();
+        cropper = null;
+    }
+
+    preview.onload = () => {
+
+        cropper = new Cropper(preview, {
+            viewMode: 1,
+            autoCropArea: 0.8,
+            responsive: true,
+            background: false
+        });
+
+    };
+
+    preview.src = URL.createObjectURL(file);
+
+});
+
+form.addEventListener("submit", (event) => {
+
+    if (!cropper) return;
+
+    event.preventDefault();
+
+    const canvas = cropper.getCroppedCanvas({
+        width: 256,
+        height: 256,
+        imageSmoothingEnabled: true,
+        imageSmoothingQuality: "high"
+    });
+
+    canvas.toBlob((blob) => {
+
+        if (!blob) {
+            alert("Unable to crop image.");
+            return;
+        }
+
+        const dt = new DataTransfer();
+
+        dt.items.add(
+            new File([blob], "traffic_sign.png", {
+                type: "image/png"
+            })
+        );
+
+        input.files = dt.files;
+
+        form.submit();
+
+    }, "image/png");
+
+});
+
+</script>
+
+</body>
+</html>
