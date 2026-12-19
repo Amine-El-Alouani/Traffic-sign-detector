@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en">
 
@@ -104,11 +103,21 @@
 
     </form>
 
-    {% if prediction %}
+    {% if results %}
 
     <div class="result">
         <h2>Recognition Result</h2>
-        <h3>{{ prediction }}</h3>
+        {% if unsure %}
+        <h3>Not sure &mdash; try a tighter crop on the sign</h3>
+        <p>Best guess: {{ results[0][1] }} ({{ "%.0f"|format(results[0][2]*100) }}%)</p>
+        {% else %}
+        <h3>{{ results[0][1] }} ({{ "%.0f"|format(results[0][2]*100) }}%)</h3>
+        {% endif %}
+        <p>
+            {% for cid, name, p in results[1:] %}
+            {{ name }} {{ "%.0f"|format(p*100) }}%{% if not loop.last %} &middot; {% endif %}
+            {% endfor %}
+        </p>
     </div>
 
     {% endif %}
@@ -147,6 +156,7 @@ input.addEventListener("change", () => {
         cropper = new Cropper(preview, {
             viewMode: 1,
             autoCropArea: 0.8,
+            aspectRatio: 1,
             responsive: true,
             background: false
         });

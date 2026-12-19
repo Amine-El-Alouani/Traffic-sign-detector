@@ -1,164 +1,85 @@
+"""Evaluate on the official GTSRB test set.
+
+    python evaluate_model.py            # ROI-cropped signs (normal case)
+    python evaluate_model.py --no-roi   # full images, to see how much cropping matters
+"""
+
+import argparse
 
 import cv2
-import joblib
-import kagglehub
+import matplotlib
 import numpy as np
 import pandas as pd
 
-from pathlib import Path
-from sklearn.metrics import (
-    accuracy_score,
-    classification_report,
-    confusion_matrix
-)
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+from sklearn.metrics import classification_report, confusion_matrix
 
-# ==========================================
-# 1. LOAD DATASET AND MODEL
-# ==========================================
-
-data = Path(
-    kagglehub.dataset_download(
-        "meowmeowmeowmeowmeow/gtsrb-german-traffic-sign"
-    )
-)
-
-artifact = joblib.load("model.joblib")
-model = artifact["model"]
-
-hog = cv2.HOGDescriptor(
-    (32, 32),
-    (16, 16),
-    (8, 8),
-    (8, 8),
-    9
-)
-
-# ==========================================
-# 2. PREPROCESSING
-# ==========================================
-
-def extract_features(row):
-
-    img = cv2.imread(
-        str(data / row["Path"]),
-        cv2.IMREAD_GRAYSCALE
-    )
-
-    if img is None:
-        raise ValueError(f"Cannot read {row['Path']}")
-
-    # Extract the sign using ROI coordinates
-    x1 = int(row["Roi.X1"])
-    y1 = int(row["Roi.Y1"])
-    x2 = int(row["Roi.X2"])
-    y2 = int(row["Roi.Y2"])
-
-    # Keep coordinates inside the image
-    h, w = img.shape
-
-    x1 = max(0, min(x1, w - 1))
-    x2 = max(0, min(x2, w))
-    y1 = max(0, min(y1, h - 1))
-    y2 = max(0, min(y2, h))
-
-    img = img[y1:y2, x1:x2]
-
-    if img.size == 0:
-        raise ValueError(f"Empty ROI: {row['Path']}")
-
-    img = cv2.resize(
-        img,
-        (32, 32),
-        interpolation=cv2.INTER_AREA
-    )
-
-    img = cv2.equalizeHist(img)
-
-    return hog.compute(img).flatten()
+from common import (NAMES, REPORTS_DIR, crop_roi, ensure_data,
+                    extract_features, get_probs, load_artifact)
 
 
-# ==========================================
-# 3. LOAD TEST DATA
-# ==========================================
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--no-roi", action="store_true")
+    args = ap.parse_args()
 
-print("Loading test dataset...")
+    art = load_artifact()
+    root = ensure_data()
+    test = pd.read_csv(root / "Test.csv")
 
-test = pd.read_csv(data / "Test.csv")
+    feats = []
+    for path, x1, y1, x2, y2 in test[["Path", "Roi.X1", "Roi.Y1",
+                                      "Roi.X2", "Roi.Y2"]].itertuples(index=False):
+        img = cv2.imread(str(root / path), cv2.IMREAD_COLOR)
+        if img is None:
+            raise ValueError(f"Cannot read {path}")
+        if not args.no_roi:
+            img = crop_roi(img, (x1, y1, x2, y2))
+        feats.append(extract_features(img, art["use_color"]))
+    X = np.asarray(feats, dtype=np.float32)
+    y = test["ClassId"].to_numpy()
 
-X_test = np.asarray(
-    [
-        extract_features(row)
-        for _, row in test.iterrows()
-    ],
-    dtype=np.float32
-)
+    probs = get_probs(art, X)
+    classes = np.asarray(art["classes"])
+    pred = classes[probs.argmax(1)]
+    conf = probs.max(1)
 
-y_test = test["ClassId"].to_numpy()
+    acc = (pred == y).mean()
+    print(f"\nTest accuracy ({'full image' if args.no_roi else 'ROI crop'}, "
+          f"{art['model_type']}): {acc:.2%}\n")
 
-# ==========================================
-# 4. PREDICTION
-# ==========================================
+    print("Accuracy vs. rejection threshold (reject = 'not sure'):")
+    for t in (0.0, 0.3, 0.5, 0.7, 0.9):
+        keep = conf >= t
+        print(f"  conf >= {t:.1f}: answers {keep.mean():6.1%} of images, "
+              f"accuracy on those {(pred[keep] == y[keep]).mean():.2%}")
 
-print("Predicting...")
+    print("\nPer-class report:")
+    print(classification_report(y, pred, labels=range(43),
+                                target_names=NAMES, zero_division=0))
 
-pred = model.predict(X_test)
+    err = pd.DataFrame({"true": y, "pred": pred})
+    err = err[err.true != err.pred]
+    top = err.groupby(["true", "pred"]).size().sort_values(ascending=False).head(15)
+    print("Most frequent confusions:")
+    for (t, p), n in top.items():
+        print(f"  {n:4d}  {NAMES[t]}  ->  {NAMES[p]}")
 
-# ==========================================
-# 5. EVALUATION
-# ==========================================
+    REPORTS_DIR.mkdir(exist_ok=True)
+    cm = confusion_matrix(y, pred, labels=range(43))
+    np.save(REPORTS_DIR / "confusion_matrix.npy", cm)
+    cmn = cm / cm.sum(1, keepdims=True).clip(1)
+    fig, ax = plt.subplots(figsize=(11, 10))
+    im = ax.imshow(cmn, cmap="Blues", vmin=0, vmax=1)
+    ax.set_xlabel("Predicted class")
+    ax.set_ylabel("True class")
+    ax.set_title(f"Normalised confusion matrix - accuracy {acc:.2%}")
+    fig.colorbar(im)
+    fig.tight_layout()
+    fig.savefig(REPORTS_DIR / "confusion_matrix.png", dpi=130)
+    print("\nSaved reports/confusion_matrix.png and .npy")
 
-accuracy = accuracy_score(y_test, pred)
 
-print("\n================================")
-print("FINAL TEST ACCURACY")
-print("================================")
-
-print(f"Accuracy: {accuracy * 100:.2f}%")
-
-print("\nClassification Report:")
-
-print(
-    classification_report(
-        y_test,
-        pred,
-        zero_division=0
-    )
-)
-
-# ==========================================
-# 6. CONFUSION MATRIX
-# ==========================================
-
-cm = confusion_matrix(
-    y_test,
-    pred,
-    labels=range(43)
-)
-
-np.save("confusion_matrix.npy", cm)
-
-# ==========================================
-# 7. MOST CONFUSED CLASSES
-# ==========================================
-
-errors = pd.DataFrame({
-    "Actual": y_test,
-    "Predicted": pred
-})
-
-errors = errors[
-    errors["Actual"] != errors["Predicted"]
-]
-
-print("\nMost frequent classification errors:")
-
-print(
-    errors.groupby(
-        ["Actual", "Predicted"]
-    )
-    .size()
-    .sort_values(ascending=False)
-    .head(20)
-)
-
-print("\nEvaluation completed!")
+if __name__ == "__main__":
+    main()
