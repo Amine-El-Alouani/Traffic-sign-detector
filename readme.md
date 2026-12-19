@@ -7,6 +7,10 @@ Pipeline: crop sign -> 32x32 -> CLAHE contrast normalisation -> HOG
 
 pip uninstall -y opencv-python
 pip install opencv-python-headless
+sudo apt update && sudo apt install -y libgl1
+python -m venv .venv
+.venv\Scripts\activate        # Windows
+source .venv/bin/activate     # Linux / macOS / WSL
 
 pip install -r requirements.txt
 python download_data.py          # GTSRB -> ./data/gtsrb  (needs Kaggle access)
