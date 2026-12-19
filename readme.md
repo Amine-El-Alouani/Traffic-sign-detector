@@ -4,6 +4,10 @@ Pipeline: crop sign -> 32x32 -> CLAHE contrast normalisation -> HOG
 (+ small colour descriptor) -> linear SVM / RBF SVM / Random Forest -> class + confidence.
 
 ```bash
+
+pip uninstall -y opencv-python
+pip install opencv-python-headless
+
 pip install -r requirements.txt
 python download_data.py          # GTSRB -> ./data/gtsrb  (needs Kaggle access)
 python train_model.py            # fast linear SVM  (--model rbf | rf for others)
