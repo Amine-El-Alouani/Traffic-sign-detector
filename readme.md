@@ -50,3 +50,15 @@ redownload or retraining.
 Top-1 prediction, Top-3 rankings, confidence values, and an uncertainty flag.
 
 `GET /health` reports the application and model status.
+
+## Experimental whole-scene scan
+
+The **Whole scene (Experimental)** tab uses OpenCV HSV colour masks and contour
+geometry to propose red, blue, and yellow sign-like regions. Each proposed crop is
+then passed to the existing classifier; the classifier weights and training remain
+unchanged. The interface displays candidate boxes and per-crop predictions.
+
+This classical-computer-vision proposal stage is a prototype, not a validated traffic
+sign detector. It can miss small, occluded, faded, or atypically coloured signs, and
+may include false candidates. Evaluate detection separately from classification
+before drawing conclusions about road-scene performance.

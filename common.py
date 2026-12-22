@@ -148,6 +148,83 @@ def crop_roi(img, roi):
     return img[y1:y2, x1:x2]
 
 
+def detect_sign_regions(bgr):
+    """Propose sign-like regions using colour and contour geometry.
+
+    This experimental detector is intentionally separate from the classifier:
+    it returns candidate boxes, which can then be classified by the existing model.
+    """
+    height, width = bgr.shape[:2]
+    scale = min(1.0, 1280.0 / max(height, width))
+    if scale < 1.0:
+        work = cv2.resize(
+            bgr, (round(width * scale), round(height * scale)),
+            interpolation=cv2.INTER_AREA,
+        )
+    else:
+        work = bgr
+
+    hsv = cv2.cvtColor(work, cv2.COLOR_BGR2HSV)
+    red = cv2.bitwise_or(
+        cv2.inRange(hsv, np.array((0, 65, 45)), np.array((12, 255, 255))),
+        cv2.inRange(hsv, np.array((165, 65, 45)), np.array((180, 255, 255))),
+    )
+    blue = cv2.inRange(hsv, np.array((90, 55, 40)), np.array((135, 255, 255)))
+    yellow = cv2.inRange(hsv, np.array((15, 65, 65)), np.array((38, 255, 255)))
+    mask = cv2.bitwise_or(cv2.bitwise_or(red, blue), yellow)
+    mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8))
+
+    work_h, work_w = work.shape[:2]
+    image_area = work_h * work_w
+    min_area = max(90, image_area * 0.00012)
+    candidates = []
+    contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    for contour in contours:
+        area = cv2.contourArea(contour)
+        if area < min_area:
+            continue
+        x, y, w, h = cv2.boundingRect(contour)
+        if min(w, h) < 18 or max(w, h) > min(work_w, work_h) * 0.6:
+            continue
+        ratio = w / float(h)
+        if not 0.55 <= ratio <= 1.65:
+            continue
+        perimeter = cv2.arcLength(contour, True)
+        polygon = cv2.approxPolyDP(contour, 0.04 * perimeter, True)
+        if not 3 <= len(polygon) <= 16 or not cv2.isContourConvex(polygon):
+            continue
+        hull_area = cv2.contourArea(cv2.convexHull(contour))
+        if hull_area <= 0 or area / hull_area < 0.6:
+            continue
+
+        candidates.append((
+            area / image_area,
+            (round(x / scale), round(y / scale),
+             round((x + w) / scale), round((y + h) / scale)),
+        ))
+
+    candidates.sort(key=lambda item: item[0], reverse=True)
+    kept = []
+    for score, box in candidates:
+        x1, y1, x2, y2 = box
+        box_area = (x2 - x1) * (y2 - y1)
+        duplicate = False
+        for _, other in kept:
+            ox1, oy1, ox2, oy2 = other
+            intersection = max(0, min(x2, ox2) - max(x1, ox1)) * max(
+                0, min(y2, oy2) - max(y1, oy1)
+            )
+            union = box_area + (ox2 - ox1) * (oy2 - oy1) - intersection
+            if union > 0 and intersection / union > 0.35:
+                duplicate = True
+                break
+        if not duplicate:
+            kept.append((score, box))
+        if len(kept) == 20:
+            break
+    return sorted((box for _, box in kept), key=lambda box: (box[1], box[0]))
+
+
 def _color_feature(bgr32):
     """Saturation-weighted hue histogram on a 2x2 grid (32 values).
 

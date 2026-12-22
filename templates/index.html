@@ -34,6 +34,17 @@
         }
         .badge { padding: 7px 11px; border: 1px solid var(--line); border-radius: 999px;
             background: rgba(255,255,255,.7); color: var(--muted); font-size: 12px; font-weight: 700; }
+        .mode-tabs { display: flex; gap: 8px; margin-bottom: 14px; padding: 5px;
+            border: 1px solid var(--line); border-radius: 13px; background: #f5f8fc; }
+        .mode-tab { flex: 1; border: 0; border-radius: 9px; padding: 11px 12px;
+            background: transparent; color: var(--muted); font: 700 13px "DM Sans", sans-serif; cursor: pointer; }
+        .mode-tab.active { color: var(--blue); background: white; box-shadow: 0 2px 8px rgba(29,55,94,.1); }
+        .experimental-tag { display: inline-block; margin-left: 5px; padding: 3px 6px;
+            border-radius: 5px; color: #96620d; background: #fff3d4; font-size: 9px;
+            text-transform: uppercase; letter-spacing: .04em; vertical-align: 1px; }
+        .mode-note { min-height: 34px; margin: 0 0 12px; color: var(--muted); font-size: 12px; line-height: 1.45; }
+        .experimental-note { margin: 0 0 16px; padding: 11px 12px; border: 1px solid #f1d89c;
+            border-radius: 10px; background: #fff9e9; color: #78530e; font-size: 12px; line-height: 1.45; }
         .workspace { display: grid; grid-template-columns: 1.18fr .82fr; gap: 22px; }
         .panel { background: var(--panel); border: 1px solid rgba(205,217,234,.9);
             border-radius: 22px; box-shadow: 0 18px 50px rgba(29,55,94,.08); }
@@ -53,8 +64,11 @@
         .upload-button { display: inline-block; padding: 11px 16px; border-radius: 10px;
             background: var(--blue); color: white; font-weight: 700; font-size: 14px; }
         #file { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+        .dropzone.has-image #file { pointer-events: none; }
         .preview-wrap { display: none; width: 100%; height: 440px; }
         #preview { max-width: 100%; display: block; }
+        .preview-wrap.scene-preview { display: grid; place-items: center; }
+        #preview.scene-image { max-height: 440px; width: auto; object-fit: contain; }
         .actions { display: flex; gap: 10px; align-items: center; margin-top: 14px; }
         .btn { height: 46px; border: 0; border-radius: 11px; padding: 0 18px;
             font: 700 14px "DM Sans", sans-serif; cursor: pointer; }
@@ -89,6 +103,10 @@
         .track { height: 7px; border-radius: 99px; background: #e7edf5; overflow: hidden; }
         .fill { height: 100%; border-radius: 99px; background: linear-gradient(90deg, #165dff, #4c8cff);
             width: 0; transition: width .5s ease; }
+        .scene-count { margin: 0 0 12px; color: var(--muted); font-size: 13px; }
+        .scene-item { margin: 9px 0; padding: 12px; border: 1px solid var(--line); border-radius: 11px; background: #fff; }
+        .scene-item strong { display: block; font-size: 13px; }
+        .scene-item span { display: block; margin-top: 5px; color: var(--muted); font-size: 12px; }
         .error { display: none; margin-top: 14px; border-radius: 11px; padding: 12px 14px;
             background: #fff1f2; color: #9f1239; border: 1px solid #fecdd3; font-size: 13px; }
         footer { margin-top: 22px; display: flex; justify-content: space-between;
@@ -112,6 +130,17 @@
 
     <section class="workspace">
         <div class="panel upload-panel">
+            <div class="mode-tabs" role="tablist" aria-label="Recognition mode">
+                <button class="mode-tab active" id="singleTab" type="button" role="tab" aria-selected="true">Single sign</button>
+                <button class="mode-tab" id="sceneTab" type="button" role="tab" aria-selected="false">
+                    Whole scene <span class="experimental-tag">Experimental</span>
+                </button>
+            </div>
+            <p class="mode-note" id="modeNote">Crop around one sign for the most reliable classification.</p>
+            <div class="experimental-note" id="experimentalNote" hidden>
+                Experimental colour-and-shape detection. It may miss distant or obstructed signs, or propose false regions.
+                The classifier is unchanged; only region finding is experimental.
+            </div>
             <div class="dropzone" id="dropzone">
                 <input id="file" type="file" accept="image/jpeg,image/png,image/webp">
                 <div class="upload-empty" id="uploadEmpty">
@@ -135,16 +164,16 @@
         </div>
 
         <aside class="panel info-panel">
-            <div class="eyebrow">Recognition workspace</div>
-            <h1>Traffic Sign Classifier</h1>
-            <p class="subtitle">Crop around a single sign for the most reliable prediction.</p>
+            <div class="eyebrow" id="resultEyebrow">Recognition workspace</div>
+            <h1 id="resultHeading">Traffic Sign Classifier</h1>
+            <p class="subtitle" id="resultSubtitle">Crop around a single sign for the most reliable prediction.</p>
             <div class="empty-result" id="emptyResult">
                 <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4">
                     <path d="M12 3 3.5 7.5v9L12 21l8.5-4.5v-9L12 3Z"/><path d="M12 8v4l3 2"/>
                 </svg>
                 <p>Prediction details will appear here.</p>
             </div>
-            <div class="result" id="result">
+            <div class="result" id="singleResult">
                 <div class="result-card">
                     <div class="result-top">
                         <div>
@@ -156,6 +185,10 @@
                     </div>
                 </div>
                 <div class="rankings" id="rankings"></div>
+            </div>
+            <div class="result" id="sceneResult">
+                <p class="scene-count" id="sceneCount"></p>
+                <div id="sceneList"></div>
             </div>
             <div class="error" id="error"></div>
         </aside>
@@ -175,7 +208,12 @@ const uploadEmpty = document.getElementById("uploadEmpty");
 const dropzone = document.getElementById("dropzone");
 const predictBtn = document.getElementById("predictBtn");
 const replaceBtn = document.getElementById("replaceBtn");
+const singleTab = document.getElementById("singleTab");
+const sceneTab = document.getElementById("sceneTab");
 let cropper = null;
+let selectedFile = null;
+let previewUrl = null;
+let mode = "single";
 
 function loadFile(file) {
     if (!file) return;
@@ -187,21 +225,38 @@ function loadFile(file) {
         showError("Image is too large. Maximum size is 10 MB.");
         return;
     }
+    selectedFile = file;
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    previewUrl = URL.createObjectURL(file);
+    dropzone.classList.add("has-image");
+    renderPreview();
+    document.getElementById("error").style.display = "none";
+}
+
+function renderPreview() {
     if (cropper) { cropper.destroy(); cropper = null; }
+    preview.classList.toggle("scene-image", mode === "scene");
+    previewWrap.classList.toggle("scene-preview", mode === "scene");
     preview.onload = () => {
         uploadEmpty.style.display = "none";
         previewWrap.style.display = "block";
         replaceBtn.hidden = false;
         predictBtn.disabled = false;
-        cropper = new Cropper(preview, {
-            viewMode: 1, aspectRatio: 1, autoCropArea: 0.82,
-            background: false, responsive: true
-        });
+        if (mode === "single") {
+            cropper = new Cropper(preview, {
+                viewMode: 1, aspectRatio: 1, autoCropArea: 0.82,
+                background: false, responsive: true
+            });
+        }
     };
-    preview.src = URL.createObjectURL(file);
+    preview.src = previewUrl;
 }
 
-input.addEventListener("change", () => loadFile(input.files[0]));
+input.addEventListener("change", () => {
+    const file = input.files[0];
+    input.value = "";
+    loadFile(file);
+});
 replaceBtn.addEventListener("click", () => input.click());
 ["dragenter","dragover"].forEach(name => dropzone.addEventListener(name, e => {
     e.preventDefault(); dropzone.classList.add("dragging");
@@ -219,43 +274,148 @@ function showError(message) {
     el.style.display = "block";
 }
 
-predictBtn.addEventListener("click", () => {
-    if (!cropper) return;
-    predictBtn.disabled = true;
-    predictBtn.textContent = "Analysing…";
+function setMode(nextMode) {
+    mode = nextMode;
+    const isScene = mode === "scene";
+    singleTab.classList.toggle("active", !isScene);
+    singleTab.setAttribute("aria-selected", String(!isScene));
+    sceneTab.classList.toggle("active", isScene);
+    sceneTab.setAttribute("aria-selected", String(isScene));
+    document.getElementById("modeNote").textContent = isScene
+        ? "Upload a full road image. The experimental detector will propose regions and classify each crop."
+        : "Crop around one sign for the most reliable classification.";
+    document.getElementById("experimentalNote").hidden = !isScene;
+    document.getElementById("resultEyebrow").textContent = isScene
+        ? "Experimental scene scan" : "Recognition workspace";
+    document.getElementById("resultHeading").textContent = isScene
+        ? "Signs in this image" : "Traffic Sign Classifier";
+    document.getElementById("resultSubtitle").textContent = isScene
+        ? "Review candidate regions and their classifier predictions."
+        : "Crop around a single sign for the most reliable prediction.";
+    predictBtn.textContent = isScene ? "Scan whole image" : "Analyse sign";
+    document.getElementById("emptyResult").style.display = "block";
+    document.getElementById("singleResult").style.display = "none";
+    document.getElementById("sceneResult").style.display = "none";
     document.getElementById("error").style.display = "none";
-    const canvas = cropper.getCroppedCanvas({
-        width: 256, height: 256, imageSmoothingEnabled: true,
-        imageSmoothingQuality: "high"
+    if (selectedFile) renderPreview();
+}
+
+singleTab.addEventListener("click", () => setMode("single"));
+sceneTab.addEventListener("click", () => setMode("scene"));
+
+function drawDetections(detections) {
+    if (!detections.length || !previewUrl) return;
+    const image = new Image();
+    image.onload = () => {
+        const canvas = document.createElement("canvas");
+        canvas.width = image.naturalWidth;
+        canvas.height = image.naturalHeight;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(image, 0, 0);
+        const scale = Math.max(1, image.naturalWidth / 1000);
+        ctx.lineWidth = 3 * scale;
+        ctx.font = `bold ${Math.max(14, 16 * scale)}px sans-serif`;
+        detections.forEach((item, index) => {
+            const {x1, y1, x2, y2} = item.box;
+            const color = item.unsure ? "#e59a18" : "#126bdf";
+            ctx.strokeStyle = color;
+            ctx.fillStyle = color;
+            ctx.strokeRect(x1, y1, x2 - x1, y2 - y1);
+            const label = `${index + 1}. ${item.name}`;
+            const textWidth = ctx.measureText(label).width;
+            const labelY = Math.max(0, y1 - 27 * scale);
+            ctx.fillRect(x1, labelY, textWidth + 14 * scale, 25 * scale);
+            ctx.fillStyle = "#fff";
+            ctx.fillText(label, x1 + 7 * scale, labelY + 18 * scale);
+        });
+        preview.src = canvas.toDataURL("image/jpeg", 0.9);
+    };
+    image.src = previewUrl;
+}
+
+function showSceneResults(data) {
+    document.getElementById("emptyResult").style.display = "none";
+    document.getElementById("sceneResult").style.display = "block";
+    document.getElementById("sceneCount").textContent = data.count
+        ? `${data.count} candidate region${data.count === 1 ? "" : "s"} found · predictions use the existing classifier`
+        : "No likely sign regions were found. Try a clearer, closer image.";
+    const list = document.getElementById("sceneList");
+    list.replaceChildren();
+    data.detections.forEach((item, index) => {
+        const card = document.createElement("div");
+        card.className = "scene-item";
+        const title = document.createElement("strong");
+        title.textContent = `${index + 1}. ${item.name}`;
+        const detail = document.createElement("span");
+        detail.textContent = `${Math.round(item.confidence * 100)}% classifier confidence` +
+            (item.unsure ? " · low confidence, review this result" : "");
+        card.append(title, detail);
+        list.append(card);
     });
-    canvas.toBlob(async blob => {
-        try {
-            const form = new FormData();
-            form.append("image", blob, "traffic_sign.png");
-            const response = await fetch("/api/predict", {method:"POST", body:form});
-            const data = await response.json();
-            if (!response.ok) throw new Error(data.error || "Prediction failed.");
+    drawDetections(data.detections);
+}
+
+predictBtn.addEventListener("click", async () => {
+    if (!selectedFile || (mode === "single" && !cropper)) return;
+    predictBtn.disabled = true;
+    predictBtn.textContent = mode === "scene" ? "Scanning scene…" : "Analysing…";
+    document.getElementById("error").style.display = "none";
+    try {
+        let file = selectedFile;
+        let endpoint = "/api/detect";
+        if (mode === "single") {
+            const canvas = cropper.getCroppedCanvas({
+                width: 256, height: 256, imageSmoothingEnabled: true,
+                imageSmoothingQuality: "high"
+            });
+            file = await new Promise(resolve => canvas.toBlob(resolve, "image/png"));
+            if (!file) throw new Error("Unable to prepare the cropped image.");
+            endpoint = "/api/predict";
+        }
+        const form = new FormData();
+        form.append("image", file, mode === "scene" ? selectedFile.name : "traffic_sign.png");
+        const response = await fetch(endpoint, {method:"POST", body:form});
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "Analysis failed.");
+        if (mode === "scene") {
+            showSceneResults(data);
+        } else {
             document.getElementById("emptyResult").style.display = "none";
-            document.getElementById("result").style.display = "block";
+            document.getElementById("singleResult").style.display = "block";
             document.getElementById("resultName").textContent = data.prediction.name;
             document.getElementById("confidence").textContent =
                 Math.round(data.prediction.confidence * 100) + "%";
             const status = document.getElementById("resultStatus");
             status.textContent = data.unsure ? "Low confidence · Review crop" : "High-confidence prediction";
             status.className = "status" + (data.unsure ? " unsure" : "");
-            document.getElementById("rankings").innerHTML = data.topK.map(row =>
-                `<div class="rank-row">
-                    <div class="rank-label"><span>${row.name}</span><strong>${Math.round(row.confidence*100)}%</strong></div>
-                    <div class="track"><div class="fill" style="width:${Math.round(row.confidence*100)}%"></div></div>
-                </div>`
-            ).join("");
-        } catch (err) {
-            showError(err.message);
-        } finally {
-            predictBtn.disabled = false;
-            predictBtn.textContent = "Analyse sign";
+            const rankings = document.getElementById("rankings");
+            rankings.replaceChildren();
+            data.topK.forEach(row => {
+                const rank = document.createElement("div");
+                rank.className = "rank-row";
+                const label = document.createElement("div");
+                label.className = "rank-label";
+                const name = document.createElement("span");
+                name.textContent = row.name;
+                const probability = document.createElement("strong");
+                probability.textContent = `${Math.round(row.confidence * 100)}%`;
+                label.append(name, probability);
+                const track = document.createElement("div");
+                track.className = "track";
+                const fill = document.createElement("div");
+                fill.className = "fill";
+                fill.style.width = `${Math.round(row.confidence * 100)}%`;
+                track.append(fill);
+                rank.append(label, track);
+                rankings.append(rank);
+            });
         }
-    }, "image/png");
+    } catch (err) {
+        showError(err.message);
+    } finally {
+        predictBtn.disabled = false;
+        predictBtn.textContent = mode === "scene" ? "Scan whole image" : "Analyse sign";
+    }
 });
 </script>
 </body>
