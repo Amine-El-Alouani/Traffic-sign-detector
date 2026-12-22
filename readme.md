@@ -1,27 +1,52 @@
-# Traffic Sign Recognition (GTSRB) - HOG + SVM
+# Traffic Sign Recognition
 
-Pipeline: crop sign -> 32x32 -> CLAHE contrast normalisation -> HOG
-(+ small colour descriptor) -> linear SVM / RBF SVM / Random Forest -> class + confidence.
+An academic traffic-sign recognition system built with Flask, OpenCV, HOG features,
+and a balanced linear SVM. It recognises 43 German Traffic Sign Recognition Benchmark
+(GTSRB) classes and provides calibrated confidence and Top-3 predictions.
+
+## Recognition pipeline
+
+`image -> sign crop -> 32 x 32 resize -> CLAHE -> HOG + colour histogram -> LinearSVM -> Top-3`
+
+The training procedure uses GTSRB region-of-interest crops and augmentation for loose
+crops, off-centre placement, rotation, brightness, and blur. Validation is performed
+with a track-disjoint split: frames from the same physical sign are kept together.
+Confidence is calibrated with temperature scaling on the validation set.
+
+## Final evaluation
+
+| Metric | Result |
+|---|---:|
+| Track-disjoint validation accuracy | 88.59% |
+| Official GTSRB test accuracy | 87.56% |
+| Accuracy at confidence >= 50% | 92.12% |
+| Accuracy at confidence >= 90% | 98.77% |
+
+The system deliberately answers "Low confidence" when the Top-1 probability is below
+50%, instead of presenting an uncertain guess as a certain result.
+
+## Run locally
 
 ```bash
-
-pip uninstall -y opencv-python
-pip install opencv-python-headless
-sudo apt update && sudo apt install -y libgl1
 python -m venv .venv
-.venv\Scripts\activate        # Windows
-source .venv/bin/activate     # Linux / macOS / WSL
-
+source .venv/bin/activate
 pip install -r requirements.txt
-python download_data.py          # GTSRB -> ./data/gtsrb  (needs Kaggle access)
-python train_model.py            # fast linear SVM  (--model rbf | rf for others)
-python evaluate_model.py         # official test set, confusion matrix in ./reports
-python app.py                    # http://127.0.0.1:8080
+
+python download_data.py
+python train_model.py --model linear --aug 1
+python evaluate_model.py
+python app.py
 ```
 
-Key choices
-- Training uses the ROI crop of every sign plus augmented copies (loose/off-centre crops,
-  rotation, brightness) so it matches what a user crops in the web UI.
-- Validation split is by physical sign (track), not by image, so the score is honest.
-- Confidence is temperature-calibrated on validation; the app answers "not sure" below 50%.
-- `python evaluate_model.py --no-roi` shows how much accuracy drops without cropping.
+Open `http://127.0.0.1:8080`.
+
+The retraining command requires Kaggle access through `kagglehub`. A retrained
+`model.joblib` is included in the repository, so the web application can run without
+redownload or retraining.
+
+## API
+
+`POST /api/predict` accepts a multipart file field named `image` and returns the
+Top-1 prediction, Top-3 rankings, confidence values, and an uncertainty flag.
+
+`GET /health` reports the application and model status.

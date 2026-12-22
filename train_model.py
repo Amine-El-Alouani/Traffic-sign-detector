@@ -20,8 +20,7 @@ from sklearn.metrics import accuracy_score
 from sklearn.model_selection import GroupShuffleSplit
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
-from sklearn.linear_model import SGDClassifier
-from sklearn.svm import SVC
+from sklearn.svm import SVC, LinearSVC
 
 from common import (MODEL_PATH, SIZE, crop_roi, ensure_data,
                     extract_features, get_scores, _softmax)
@@ -76,10 +75,8 @@ def process_row(path, roi, n_aug, seed, use_color):
 
 def build_model(kind, C, alpha):
     if kind == "linear":
-        # linear SVM (hinge loss) trained with SGD: scales to ~100k samples on
-        # CPU, whereas LinearSVC/liblinear takes far too long on 43 classes
-        clf = SGDClassifier(loss="hinge", alpha=alpha, max_iter=40, tol=None,
-                            class_weight="balanced", n_jobs=-1, random_state=42)
+        clf = LinearSVC(C=C, class_weight="balanced", max_iter=10000,
+                        dual="auto", random_state=42)
         return make_pipeline(StandardScaler(), clf)
     if kind == "rbf":
         clf = SVC(C=C, kernel="rbf", gamma="scale", class_weight="balanced",
@@ -106,7 +103,7 @@ def fit_temperature(scores, y_idx):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", choices=["linear", "rbf", "rf"], default="linear")
-    ap.add_argument("--C", type=float, default=10.0, help="RBF SVM C")
+    ap.add_argument("--C", type=float, default=1.0, help="SVM regularisation C")
     ap.add_argument("--alpha", type=float, default=1e-5,
                     help="linear SVM regularisation (smaller = less regularised)")
     ap.add_argument("--aug", type=int, default=1,

@@ -82,14 +82,44 @@ def ensure_data() -> Path:
 # Preprocessing + features
 # ------------------------------------------------------------------
 
-_hog = cv2.HOGDescriptor(
-    (SIZE, SIZE),  # winSize
-    (8, 8),        # blockSize  (2x2 cells)
-    (4, 4),        # blockStride
-    (4, 4),        # cellSize   -> finer than before, keeps speed-limit digits
-    9,             # nbins
-)
 _clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(4, 4))
+
+
+def _hog_feature(gray):
+    """Small, dependency-free HOG implementation for OpenCV 4 and 5."""
+    gx = cv2.Sobel(gray, cv2.CV_32F, 1, 0, ksize=3)
+    gy = cv2.Sobel(gray, cv2.CV_32F, 0, 1, ksize=3)
+    magnitude = cv2.magnitude(gx, gy)
+    angle = (cv2.phase(gx, gy, angleInDegrees=True) % 180.0)
+
+    cell = 8
+    bins = 9
+    width = (SIZE // cell) * cell
+    height = (SIZE // cell) * cell
+    hist = np.zeros((height // cell, width // cell, bins), dtype=np.float32)
+
+    for y in range(height // cell):
+        for x in range(width // cell):
+            mag = magnitude[y * cell:(y + 1) * cell, x * cell:(x + 1) * cell]
+            ang = angle[y * cell:(y + 1) * cell, x * cell:(x + 1) * cell]
+            for yy in range(cell):
+                for xx in range(cell):
+                    a = float(ang[yy, xx]) % 180.0
+                    pos = a / (180.0 / bins)
+                    lo = int(np.floor(pos)) % bins
+                    hi = (lo + 1) % bins
+                    frac = pos - np.floor(pos)
+                    hist[y, x, lo] += mag[yy, xx] * (1.0 - frac)
+                    hist[y, x, hi] += mag[yy, xx] * frac
+
+    out = []
+    block = 2
+    for y in range(hist.shape[0] - block + 1):
+        for x in range(hist.shape[1] - block + 1):
+            block_h = hist[y:y + block, x:x + block].ravel().astype(np.float32)
+            norm = np.sqrt(np.dot(block_h, block_h) + 1e-6)
+            out.append(block_h / norm)
+    return np.concatenate(out).astype(np.float32)
 
 
 def to_bgr(img):
@@ -141,7 +171,7 @@ def extract_features(bgr, use_color=True):
     small = cv2.resize(bgr, (SIZE, SIZE), interpolation=cv2.INTER_AREA)
     gray = cv2.cvtColor(small, cv2.COLOR_BGR2GRAY)
     gray = _clahe.apply(gray)                      # contrast normalisation
-    feat = _hog.compute(gray).ravel().astype(np.float32)
+    feat = _hog_feature(gray)
     if use_color:
         feat = np.concatenate([feat, _color_feature(small)])
     return feat
@@ -171,7 +201,13 @@ def get_probs(artifact, X):
 
 
 def load_artifact(path=MODEL_PATH):
-    return joblib.load(path)
+    artifact = joblib.load(path)
+    # Support the original LinearSVC model committed with the project.
+    artifact.setdefault("use_color", False)
+    artifact.setdefault("temperature", None)
+    artifact.setdefault("size", SIZE)
+    artifact.setdefault("model_type", "legacy-linear-svm")
+    return artifact
 
 
 def predict_topk(artifact, bgr, k=3):

@@ -1,209 +1,262 @@
 <!DOCTYPE html>
 <html lang="en">
-
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-
-    <title>Traffic Sign Recognition</title>
-
-    <link rel="stylesheet"
-    href="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.6.2/cropper.min.css">
-
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.6.2/cropper.min.js"></script>
-
+    <title>Traffic Sign Recognition | GTSRB</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.6.2/cropper.min.css">
     <style>
+        :root {
+            --ink: #10233f; --muted: #64748b; --blue: #165dff;
+            --blue-soft: #edf4ff; --green: #14a66a; --line: #dfe7f2;
+            --danger: #dc3545; --panel: rgba(255,255,255,.94);
+        }
         * { box-sizing: border-box; }
-
         body {
-            font-family: Arial, sans-serif;
-            background: #f3f4f6;
-            padding: 40px 15px;
-            text-align: center;
+            margin: 0; min-height: 100vh; color: var(--ink);
+            font-family: "DM Sans", sans-serif;
+            background:
+                radial-gradient(circle at 12% 8%, #ddecff 0, transparent 28rem),
+                radial-gradient(circle at 88% 92%, #dff6ee 0, transparent 24rem),
+                #f5f8fc;
         }
-
-        .container {
-            max-width: 750px;
-            margin: auto;
-            background: white;
-            padding: 30px;
-            border-radius: 14px;
-            box-shadow: 0 4px 20px rgba(0,0,0,.08);
+        .shell { max-width: 1180px; margin: 0 auto; padding: 24px 28px 48px; }
+        header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 28px; }
+        .brand { display: flex; align-items: center; gap: 12px; font-family: "Manrope", sans-serif; font-weight: 800; }
+        .brand-mark {
+            width: 44px; height: 44px; display: grid; place-items: center;
+            border-radius: 12px; color: white;
+            background: linear-gradient(135deg, #165dff, #3c82ff);
+            box-shadow: 0 8px 24px rgba(22,93,255,.22);
         }
-
-        h1 { color: #1f2937; }
-
-        p { color: #6b7280; }
-
-        .preview {
-            max-width: 600px;
-            margin: 25px auto;
+        .badge { padding: 7px 11px; border: 1px solid var(--line); border-radius: 999px;
+            background: rgba(255,255,255,.7); color: var(--muted); font-size: 12px; font-weight: 700; }
+        .workspace { display: grid; grid-template-columns: 1.18fr .82fr; gap: 22px; }
+        .panel { background: var(--panel); border: 1px solid rgba(205,217,234,.9);
+            border-radius: 22px; box-shadow: 0 18px 50px rgba(29,55,94,.08); }
+        .upload-panel { padding: 20px; min-height: 560px; }
+        .dropzone {
+            min-height: 440px; border: 1.5px dashed #bccae0; border-radius: 16px;
+            display: grid; place-items: center; position: relative; overflow: hidden;
+            background: linear-gradient(145deg, #fbfdff, #f4f7fb); cursor: pointer;
+            transition: .2s ease;
         }
-
-        #preview {
-            display: block;
-            max-width: 100%;
-        }
-
-        button {
-            padding: 13px 25px;
-            background: #2563eb;
-            color: white;
-            border: none;
-            border-radius: 8px;
-            cursor: pointer;
-            font-size: 16px;
-        }
-
-        button:hover { background: #1d4ed8; }
-
-        .result {
-            margin-top: 25px;
-            padding: 20px;
-            border-radius: 10px;
-            background: #eff6ff;
-            color: #1d4ed8;
-        }
-
-        .error {
-            margin-top: 20px;
-            color: #dc2626;
+        .dropzone.dragging { border-color: var(--blue); background: var(--blue-soft); transform: scale(.995); }
+        .upload-empty { text-align: center; padding: 30px; pointer-events: none; }
+        .upload-icon { width: 70px; height: 70px; margin: 0 auto 18px; border-radius: 50%;
+            display: grid; place-items: center; background: var(--blue-soft); color: var(--blue); }
+        .upload-empty h2 { margin: 0 0 8px; font-family: "Manrope", sans-serif; font-size: 22px; }
+        .upload-empty p { margin: 0 0 20px; color: var(--muted); }
+        .upload-button { display: inline-block; padding: 11px 16px; border-radius: 10px;
+            background: var(--blue); color: white; font-weight: 700; font-size: 14px; }
+        #file { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+        .preview-wrap { display: none; width: 100%; height: 440px; }
+        #preview { max-width: 100%; display: block; }
+        .actions { display: flex; gap: 10px; align-items: center; margin-top: 14px; }
+        .btn { height: 46px; border: 0; border-radius: 11px; padding: 0 18px;
+            font: 700 14px "DM Sans", sans-serif; cursor: pointer; }
+        .btn-primary { flex: 1; color: white; background: var(--blue);
+            box-shadow: 0 8px 18px rgba(22,93,255,.18); }
+        .btn-primary:disabled { opacity: .55; cursor: wait; }
+        .btn-secondary { background: #eef2f7; color: var(--ink); }
+        .info-panel { padding: 28px; }
+        .eyebrow { color: var(--blue); text-transform: uppercase; letter-spacing: .12em;
+            font-size: 11px; font-weight: 800; }
+        .info-panel h1 { margin: 8px 0 8px; font: 800 30px "Manrope", sans-serif; letter-spacing: -.03em; }
+        .subtitle { color: var(--muted); line-height: 1.55; margin: 0 0 24px; }
+        .empty-result { border: 1px solid var(--line); border-radius: 16px; padding: 24px;
+            text-align: center; color: var(--muted); background: #fafcff; }
+        .empty-result svg { color: #9aabc1; }
+        .result { display: none; }
+        .result-card { border: 1px solid #dbe6f5; border-radius: 16px; padding: 18px;
+            background: linear-gradient(135deg, #f8fbff, #eff5ff); }
+        .result-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+        .result-name { font: 800 21px "Manrope", sans-serif; line-height: 1.25; }
+        .confidence { flex: 0 0 auto; min-width: 64px; height: 64px; border-radius: 50%;
+            display: grid; place-items: center; background: white; border: 6px solid #cfe0ff;
+            color: var(--blue); font-weight: 800; }
+        .status { display: inline-flex; align-items: center; gap: 7px; margin-top: 14px;
+            font-size: 13px; color: var(--green); font-weight: 700; }
+        .status.unsure { color: #b7791f; }
+        .rankings { margin-top: 18px; }
+        .rank-row { margin: 13px 0; }
+        .rank-label { display: flex; justify-content: space-between; gap: 12px;
+            font-size: 13px; margin-bottom: 6px; }
+        .rank-label span:first-child { max-width: 82%; }
+        .track { height: 7px; border-radius: 99px; background: #e7edf5; overflow: hidden; }
+        .fill { height: 100%; border-radius: 99px; background: linear-gradient(90deg, #165dff, #4c8cff);
+            width: 0; transition: width .5s ease; }
+        .error { display: none; margin-top: 14px; border-radius: 11px; padding: 12px 14px;
+            background: #fff1f2; color: #9f1239; border: 1px solid #fecdd3; font-size: 13px; }
+        footer { margin-top: 22px; display: flex; justify-content: space-between;
+            color: #8290a3; font-size: 12px; }
+        @media (max-width: 860px) {
+            .workspace { grid-template-columns: 1fr; }
+            .info-panel { min-height: 360px; }
+            .shell { padding: 16px; }
         }
     </style>
 </head>
-
 <body>
+<main class="shell">
+    <header>
+        <div class="brand">
+            <div class="brand-mark">TS</div>
+            <span>Traffic Vision</span>
+        </div>
+        <div class="badge">GTSRB · 43 classes</div>
+    </header>
 
-<div class="container">
-
-    <h1>Traffic Sign Recognition</h1>
-
-    <p>
-        Upload a traffic sign image, crop the sign,
-        and recognize it using Machine Learning.
-    </p>
-
-    <form id="form" method="POST" enctype="multipart/form-data">
-
-        <input
-            id="file"
-            type="file"
-            name="image"
-            accept="image/*"
-            required
-        >
-
-        <div class="preview">
-            <img id="preview">
+    <section class="workspace">
+        <div class="panel upload-panel">
+            <div class="dropzone" id="dropzone">
+                <input id="file" type="file" accept="image/jpeg,image/png,image/webp">
+                <div class="upload-empty" id="uploadEmpty">
+                    <div class="upload-icon">
+                        <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                            <path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M5 14v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/>
+                        </svg>
+                    </div>
+                    <h2>Upload a traffic sign</h2>
+                    <p>JPEG, PNG or WebP · maximum 10 MB</p>
+                    <span class="upload-button">Choose image</span>
+                </div>
+                <div class="preview-wrap" id="previewWrap">
+                    <img id="preview" alt="Image to crop">
+                </div>
+            </div>
+            <div class="actions">
+                <button class="btn btn-secondary" id="replaceBtn" type="button" hidden>Replace</button>
+                <button class="btn btn-primary" id="predictBtn" type="button" disabled>Analyse sign</button>
+            </div>
         </div>
 
-        <button type="submit">
-            Recognize Traffic Sign
-        </button>
+        <aside class="panel info-panel">
+            <div class="eyebrow">Recognition workspace</div>
+            <h1>Traffic Sign Classifier</h1>
+            <p class="subtitle">Crop around a single sign for the most reliable prediction.</p>
+            <div class="empty-result" id="emptyResult">
+                <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4">
+                    <path d="M12 3 3.5 7.5v9L12 21l8.5-4.5v-9L12 3Z"/><path d="M12 8v4l3 2"/>
+                </svg>
+                <p>Prediction details will appear here.</p>
+            </div>
+            <div class="result" id="result">
+                <div class="result-card">
+                    <div class="result-top">
+                        <div>
+                            <div class="eyebrow">Top prediction</div>
+                            <div class="result-name" id="resultName"></div>
+                            <div class="status" id="resultStatus"></div>
+                        </div>
+                        <div class="confidence" id="confidence"></div>
+                    </div>
+                </div>
+                <div class="rankings" id="rankings"></div>
+            </div>
+            <div class="error" id="error"></div>
+        </aside>
+    </section>
+    <footer>
+        <span>Machine Learning Recognition System</span>
+        <span>HOG + SVM</span>
+    </footer>
+</main>
 
-    </form>
-
-    {% if results %}
-
-    <div class="result">
-        <h2>Recognition Result</h2>
-        {% if unsure %}
-        <h3>Not sure &mdash; try a tighter crop on the sign</h3>
-        <p>Best guess: {{ results[0][1] }} ({{ "%.0f"|format(results[0][2]*100) }}%)</p>
-        {% else %}
-        <h3>{{ results[0][1] }} ({{ "%.0f"|format(results[0][2]*100) }}%)</h3>
-        {% endif %}
-        <p>
-            {% for cid, name, p in results[1:] %}
-            {{ name }} {{ "%.0f"|format(p*100) }}%{% if not loop.last %} &middot; {% endif %}
-            {% endfor %}
-        </p>
-    </div>
-
-    {% endif %}
-
-    {% if error %}
-
-    <div class="error">
-        <strong>Error:</strong> {{ error }}
-    </div>
-
-    {% endif %}
-
-</div>
-
+<script src="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.6.2/cropper.min.js"></script>
 <script>
-
-const form = document.getElementById("form");
 const input = document.getElementById("file");
 const preview = document.getElementById("preview");
-
+const previewWrap = document.getElementById("previewWrap");
+const uploadEmpty = document.getElementById("uploadEmpty");
+const dropzone = document.getElementById("dropzone");
+const predictBtn = document.getElementById("predictBtn");
+const replaceBtn = document.getElementById("replaceBtn");
 let cropper = null;
 
-input.addEventListener("change", () => {
-
-    const file = input.files[0];
-
+function loadFile(file) {
     if (!file) return;
-
-    if (cropper) {
-        cropper.destroy();
-        cropper = null;
+    if (!["image/jpeg","image/png","image/webp"].includes(file.type)) {
+        showError("Please choose a JPEG, PNG or WebP image.");
+        return;
     }
-
+    if (file.size > 10 * 1024 * 1024) {
+        showError("Image is too large. Maximum size is 10 MB.");
+        return;
+    }
+    if (cropper) { cropper.destroy(); cropper = null; }
     preview.onload = () => {
-
+        uploadEmpty.style.display = "none";
+        previewWrap.style.display = "block";
+        replaceBtn.hidden = false;
+        predictBtn.disabled = false;
         cropper = new Cropper(preview, {
-            viewMode: 1,
-            autoCropArea: 0.8,
-            aspectRatio: 1,
-            responsive: true,
-            background: false
+            viewMode: 1, aspectRatio: 1, autoCropArea: 0.82,
+            background: false, responsive: true
         });
-
     };
-
     preview.src = URL.createObjectURL(file);
+}
 
+input.addEventListener("change", () => loadFile(input.files[0]));
+replaceBtn.addEventListener("click", () => input.click());
+["dragenter","dragover"].forEach(name => dropzone.addEventListener(name, e => {
+    e.preventDefault(); dropzone.classList.add("dragging");
+}));
+["dragleave","drop"].forEach(name => dropzone.addEventListener(name, e => {
+    e.preventDefault(); dropzone.classList.remove("dragging");
+}));
+dropzone.addEventListener("drop", e => {
+    if (e.dataTransfer.files[0]) loadFile(e.dataTransfer.files[0]);
 });
 
-form.addEventListener("submit", (event) => {
+function showError(message) {
+    const el = document.getElementById("error");
+    el.textContent = message;
+    el.style.display = "block";
+}
 
+predictBtn.addEventListener("click", () => {
     if (!cropper) return;
-
-    event.preventDefault();
-
+    predictBtn.disabled = true;
+    predictBtn.textContent = "Analysing…";
+    document.getElementById("error").style.display = "none";
     const canvas = cropper.getCroppedCanvas({
-        width: 256,
-        height: 256,
-        imageSmoothingEnabled: true,
+        width: 256, height: 256, imageSmoothingEnabled: true,
         imageSmoothingQuality: "high"
     });
-
-    canvas.toBlob((blob) => {
-
-        if (!blob) {
-            alert("Unable to crop image.");
-            return;
+    canvas.toBlob(async blob => {
+        try {
+            const form = new FormData();
+            form.append("image", blob, "traffic_sign.png");
+            const response = await fetch("/api/predict", {method:"POST", body:form});
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.error || "Prediction failed.");
+            document.getElementById("emptyResult").style.display = "none";
+            document.getElementById("result").style.display = "block";
+            document.getElementById("resultName").textContent = data.prediction.name;
+            document.getElementById("confidence").textContent =
+                Math.round(data.prediction.confidence * 100) + "%";
+            const status = document.getElementById("resultStatus");
+            status.textContent = data.unsure ? "Low confidence · Review crop" : "High-confidence prediction";
+            status.className = "status" + (data.unsure ? " unsure" : "");
+            document.getElementById("rankings").innerHTML = data.topK.map(row =>
+                `<div class="rank-row">
+                    <div class="rank-label"><span>${row.name}</span><strong>${Math.round(row.confidence*100)}%</strong></div>
+                    <div class="track"><div class="fill" style="width:${Math.round(row.confidence*100)}%"></div></div>
+                </div>`
+            ).join("");
+        } catch (err) {
+            showError(err.message);
+        } finally {
+            predictBtn.disabled = false;
+            predictBtn.textContent = "Analyse sign";
         }
-
-        const dt = new DataTransfer();
-
-        dt.items.add(
-            new File([blob], "traffic_sign.png", {
-                type: "image/png"
-            })
-        );
-
-        input.files = dt.files;
-
-        form.submit();
-
     }, "image/png");
-
 });
-
 </script>
-
 </body>
 </html>
